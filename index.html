@@ -157,6 +157,7 @@ body:has(.panel:not([hidden])) #fly,.cinema #fly{display:none}
 @media(any-pointer:coarse) and (not (any-pointer:fine)){#fly{display:none}}
 .edition small{font:600 9px/1 system-ui,sans-serif;letter-spacing:.17em;vertical-align:2px;margin-left:3px}
 @media(max-width:1199px){.edition small{display:none}}
+.lite .glass,.lite .panel,.lite #hint,.lite #toast{backdrop-filter:none}.lite .glass,.lite .panel{background:linear-gradient(115deg,#181716ee,#0e0c0bf2)}
 </style></head><body>
 <canvas id="sky" aria-label="Black hole and accretion disk. Drag to orbit the camera."></canvas>
 <div id="ui">
@@ -282,6 +283,21 @@ const $=id=>document.getElementById(id),canvas=$('sky'), gl=canvas.getContext('w
 if(!gl||!gl.getExtension('EXT_color_buffer_float')){document.body.innerText='WebGL 2 and HDR support are required. Enable graphics acceleration in Edge or Chrome and try again.';return}
 const s={sensor:1,fibre:1,depth:1,deep:1,chi:.9,kerr:true,pitch:5.2,yaw:0,roll:-40,zoom:1.136,x:.021,y:.122,time:2,delay:1,activity:1,burst:-100,azimuth:0,shutter:.56,glow:.66,light:1,rate:.56,moon:0,follow:0,tone:0,ship:1,ground:3,horizon:.315,fade:1};
 const PI=Math.PI,rad=PI/180;
+// Phones and tablets get the same pictures by a cheaper route, see PHONE below.
+// ?lite=1 or ?lite=0 in the address overrides the choice.
+const lite=/[?&]lite=1/.test(location.search)||!/[?&]lite=0/.test(location.search)&&matchMedia('(pointer: coarse)').matches;
+document.documentElement.classList.toggle('lite',lite);
+// The gas maps have half the width and height there, so every fixed mip level into them moves down by one.
+function shiftLevels(src,name,by){
+ let out='',at=0;const key='textureLod('+name+',';
+ for(let i;(i=src.indexOf(key,at))>=0;){
+  let depth=0,comma=0,j=i+key.length;
+  for(;depth||src[j]!==')';j++){if(src[j]==='(')depth++;else if(src[j]===')')depth--;else if(src[j]===','&&!depth)comma=j}
+  out+=src.slice(at,comma+1)+'('+src.slice(comma+1,j)+')'+by+')';at=j+1;
+ }
+ return out+src.slice(at);
+}
+const liteGas=(src,...names)=>lite?names.reduce((t,n)=>shiftLevels(t,n,'-1.'),src):src;
 const head=`#version 300 es
 precision highp float;
 precision highp sampler2D;
@@ -646,11 +662,11 @@ gl.deleteProgram(drawStrands);
 
 // Radiative structure of the gas in azimuth and log radius.
 // Both direct and multiply imaged rays see the same evolving flow.
-const chart=surface(4096,2304,gl.RGBA16F,null,true,true);
+const chartMap=()=>surface(lite?2048:4096,lite?1152:2304,gl.RGBA16F,null,true,true),chart=chartMap();
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
 // The long-wave displacement is smooth across hundreds of filaments.
 // Cache it separately, never filtering the actual emitting filaments.
-const deformation=surface(1280,720,gl.RGBA16F,null,true);
+const deformation=surface(lite?640:1280,lite?360:720,gl.RGBA16F,null,true);
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
 // The pressure and the vertical structure use one orbital chart.
 const fronts=surface(deformation.w,deformation.h,gl.RGBA16F,null,true,true);
@@ -849,9 +865,9 @@ void main(){
 // Gather incident light in the gas frame. Eight cones see nearby knots
 // at full detail, then widen through the more distant, attenuating layers.
 // Store energy at three depths and the open fraction above the gas.
-const lighting=surface(1536,864,gl.RGBA16F,null,true);
+const lighting=surface(lite?768:1536,lite?432:864,gl.RGBA16F,null,true);
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-const diffuse=program(`
+const diffuse=program(liteGas(`
 uniform sampler2D field;
 void main(){
  vec3 flux=vec3(0.);
@@ -875,7 +891,7 @@ void main(){
   open+=vis.g;
  }
  frag=vec4(flux,open)*.125;
-}`);
+}`,'field'));
 let chartTime=NaN,chartGain=NaN;
 function updateGas(t){
  if(t===chartTime&&chartGain===s.fibre)return;
@@ -1013,7 +1029,7 @@ vec3 voxel(){
 float sq(float x){return x*x;}
 float gaussian(float x){return exp(-x*x);}
 `;
-const densityPass=program(fluidGrid+`
+const densityPass=program(liteGas(fluidGrid+`
 uniform highp sampler3D cells;
 uniform vec3 phase;
 uniform sampler2D volume,fronts;
@@ -1091,7 +1107,7 @@ void main(){
  rho=rho*exp(.44*wave.x-.56*wave.z)+seam*.74;
  emission=emission*(1.+.38*wave.y-.36*wave.z)+seam*(1.47+sheet.r);
  frag=vec4(rho*(.26*inner+outer)*falloff,min(emission,12.)*(inner*.84+outer*1.08),f.w,f.z);
-}`);
+}`,'volume','fronts'));
 const lightPass=program(fluidGrid+`
 uniform sampler2D vapor;
 uniform float steps;
@@ -1136,7 +1152,7 @@ function buildGasGrid(t,phys){
  pass(lightPass,illuminated,{vapor},{steps:[8]});
  gasGridTime=t;gasGridGain=s.fibre;gasGridSpin=phys.hole[0];
 }
-const sceneClassic=()=>(`
+const sceneClassic=()=>liteScene(`
 uniform float strandGain;
 uniform sampler2D strands,lut,gas,whorl,crust,turb,braids,volume,bounce,returns;
 uniform vec4 cam,frame;
@@ -5220,19 +5236,36 @@ void main(){
 // Keep the per-pixel Kerr path in full precision. Process strips of the
 // full viewport so scratch space stays bounded for high resolution captures.
 const splitRays=gl.getParameter(gl.MAX_DRAW_BUFFERS)>=7 && gl.getParameter(gl.MAX_COLOR_ATTACHMENTS)>=7;
-const sceneKerr=()=> (splitRays?'#define SHADE_RAYS\n':'')+sceneKerrBase();
-const raySource=()=> '#define TRACE_RAYS\n'+sceneKerrBase();
+// The gas maps of a phone are up to a few tenths of a second old or ahead. The scene already turns
+// them back along the flow by each ray's travel time, so the age of the map goes the same way.
+function liteScene(src){
+ if(!lite)return src;
+ const swap=(a,b)=>{if(!src.includes(a))throw Error('phone shader: '+a);src=src.replaceAll(a,b)};
+ swap('return vec2(az+lag*','return vec2(az+(lag-gasAge)*');
+ swap('cloudAt(az+delay*rate','cloudAt(az+(delay-gasAge)*rate');
+ swap('/tau+lag*.0123*','/tau+(lag-gasAge)*.0123*');
+ // The samples of several frames add up to finer detail than one of them holds.
+ swap('log2(290./cam.w)','log2(145./cam.w)');
+ // Fewer sheets over the disk, spread over the same height.
+ swap('float j=float(6-i);','float j=6.-float(i)*6./max(1.,counts.x-1.);');
+ return 'uniform float gasAge;\n'+liteGas(src,'volume','fronts');
+}
+const sceneKerr=()=> (splitRays?'#define SHADE_RAYS\n':'')+liteScene(sceneKerrBase());
+const raySource=()=> '#define TRACE_RAYS\n'+liteScene(sceneKerrBase());
 const rayKeys=['path1','path2','insideGas','outsideGas','distant','planetHit','higher'];
 let paths,pathPass,materialPass;
+const pathList=()=>list;
 const materialSource=()=>'#define MATERIAL_PASS\n'+sceneKerr();
 
-function allocatePaths(w,h){
- const rows=Math.min(h,Math.max(64,Math.min(288,Math.floor(524288/w/2)*2)));
+// A phone draws tile by tile and pays for every byte that leaves a tile. There only the two
+// hits, whose travel time needs it, keep full floats, and the picture is one strip.
+function allocatePaths(w,h,small=false,list=pathList()){
+ const rows=small?h:Math.min(h,Math.max(64,Math.min(288,Math.floor(524288/w/2)*2)));
  const f=gl.createFramebuffer(), maps={},outputs=[];
  for(const name of rayKeys){
    const tex=gl.createTexture();
    gl.bindTexture(gl.TEXTURE_2D,tex);
-   gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA32F,w,rows);
+   gl.texStorage2D(gl.TEXTURE_2D,1,small&&!name.startsWith('path')?gl.RGBA16F:gl.RGBA32F,w,rows);
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
    gl.bindFramebuffer(gl.FRAMEBUFFER,f);
@@ -5246,7 +5279,7 @@ function allocatePaths(w,h){
  const targets=[];
  const tex=gl.createTexture(),dim=gl.TEXTURE_2D_ARRAY;
  gl.bindTexture(dim,tex);
- gl.texStorage3D(dim,1,gl.RGBA32F,w,rows,4);
+ gl.texStorage3D(dim,1,small?gl.RGBA16F:gl.RGBA32F,w,rows,4);
  gl.texParameteri(dim,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
  gl.texParameteri(dim,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
  const layers={layers:{tex,dim}};
@@ -6163,11 +6196,12 @@ precision highp sampler2D;
 uniform sampler2D rock;
 uniform vec4 camera;
 uniform vec4 view;
+uniform ivec2 grid; // first column, stride
 out vec4 facet;
 void main(){
- int row=gl_InstanceID/2;
+ int row=gl_InstanceID/2*grid.y;
  bool invert=gl_InstanceID%2==1;
- ivec2 id=ivec2(gl_VertexID/2,511-row-(gl_VertexID%2));
+ ivec2 id=ivec2(min(2047,grid.x+gl_VertexID/2*grid.y),max(0,511-row-(gl_VertexID%2)*grid.y));
  vec2 q=(vec2(id)+.5)/vec2(2048.,512.);
  float z=exp2(q.y*7.8-1.82);
  float u=(q.x-.5)*3.64;
@@ -6189,7 +6223,7 @@ void main(){if(facet.w<=0.)discard;frag=facet;}`));
 gl.linkProgram(ridgeGeometry);
 if(!gl.getProgramParameter(ridgeGeometry,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(ridgeGeometry));
 let valleyMesh,meshKey='',iceVars;
-function noxView(w,h,jx,jy,pose){
+function noxView(w,h,jx,jy,pose,sky=backdrop){
  const {r,angle,ox,oy,yaw}=pose;
  const aspect=w/h;
  const lens=Math.min(1.18,Math.max(.32,aspect*.54))*Math.pow(s.zoom/1.25,.27);
@@ -6208,12 +6242,21 @@ function noxView(w,h,jx,jy,pose){
   gl.uniform1i(gl.getUniformLocation(ridgeGeometry,'rock'),0);
   gl.uniform4fv(gl.getUniformLocation(ridgeGeometry,'camera'),camera);
   gl.uniform4fv(gl.getUniformLocation(ridgeGeometry,'view'),view);
-  gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4096,1022);
+  let first=0,columns=2048,stride=1;
+  if(lite){
+   // Same projection as the shader, solved for the azimuths at both edges of the picture.
+   let lo=1,hi=-1;stride=2;
+   for(let j=0;j<=512;j++){const z=2**(j/512*7.8-1.82),d=z-camera[2];if(d<=0){lo=-1;hi=1;break}const reach=d*aspect/(2*lens),mid=camera[0]+camera[3]*d;lo=Math.min(lo,(mid-reach)/z/3.64+.5);hi=Math.max(hi,(mid+reach)/z/3.64+.5)}
+   if(lo<0||hi>1||hi<=lo){lo=Math.max(0,Math.min(lo,1));hi=Math.min(1,Math.max(hi,0))}
+   first=Math.max(0,Math.floor(lo*2048)-6)&~1;columns=Math.min(2048,Math.ceil(hi*2048)+6)-first;
+  }
+  gl.uniform2i(gl.getUniformLocation(ridgeGeometry,'grid'),first,stride);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*Math.ceil(columns/stride),2*Math.floor(511/stride));
   meshKey=key;
  }
  const light=[(ox+1.036*r*Math.cos(angle))/w,(oy+1.036*r*Math.sin(angle))/h,ox/w,oy/h];
  iceVars={camera,view,light};
- pass(valley,landscape,{env:backdrop,hazeMap:list[5],relief:noxRock,terrain:valleyMesh,gas:atlas,flow},iceVars);
+ pass(valley,landscape,{env:sky,hazeMap:list[5],relief:noxRock,terrain:valleyMesh,gas:atlas,flow},iceVars);
 }
 
 const noxCommon=`
@@ -6769,6 +6812,7 @@ function hiddenSkyRows(h,lampY,shutter){
  return Math.max(0,2*Math.floor(low/2));
 }
 function draw(keep=.86,pair=false,active=false){
+ if(lite&&!saving&&flight.state==='off')return drawLite(keep,active);
  const {w,h}=full;
  const kerr=s.kerr&&s.chi!==0;
  const scene=kerr?(rotating??=program(sceneKerr())):(classic??=program(sceneClassic()));
@@ -6799,7 +6843,7 @@ function draw(keep=.86,pair=false,active=false){
  const output=s.ground?backdrop:full;
  const stage=shutter?(s.ground?landscape:backdrop):output;
  const inputs={strands,fronts,lut:rays,gas:atlas,whorl:flow,crust:plates,turb:plasma,braids:threadsMap,volume:chart,bounce:lighting,returns:echoes,cells,litGas:illuminated,...(kerr?{criticalMap:rimMap}:{})};
- const vars={strandGain:[s.fibre],...(kerr?{hole:params.hole,constants:params.constants,ordersK:[2]}:{}),moonCenter,starCount:[9],batch:[2,5,3,4],effects:[s.depth,s.deep,s.fine?2.:1.,(samples*.754877666)%1],cam:[s.pitch*rad,yaw,angle,r],frame:[w,h,ox+jx,oy+jy],spin:[s.time,s.glow,s.light],planet:[s.moon],counts:[7,14,28,6],events:[s.delay,s.activity,s.burst,s.azimuth]};
+ const vars={strandGain:[s.fibre],gasAge:[0],...(kerr?{hole:params.hole,constants:params.constants,ordersK:[2]}:{}),moonCenter,starCount:[9],batch:[2,5,3,4],effects:[s.depth,s.deep,s.fine?2.:1.,(samples*.754877666)%1],cam:[s.pitch*rad,yaw,angle,r],frame:[w,h,ox+jx,oy+jy],spin:[s.time,s.glow,s.light],planet:[s.moon],counts:[7,14,28,6],events:[s.delay,s.activity,s.burst,s.azimuth]};
  if(Math.abs(Math.sin(s.pitch*rad))<.53001)pass(air,transport,inputs,vars);
  if(splitRays&&kerr){
    paths??=allocatePaths(w,h);
@@ -6838,31 +6882,208 @@ function draw(keep=.86,pair=false,active=false){
    if(accumulate)blendHistory();
    pass(shutterPass,output,{src:stage,lut:rays,criticalMap:rimMap},shutter);
  }
- if(s.ground){
+ if(s.ground)foreground(w,h,view,jx,jy,keep,backdrop);
+ gl.disable(gl.BLEND);
+ }
+ finish(full);
+}
+// Land, sea and ice in front of the sky picture.
+function foreground(w,h,view,jx,jy,keep,sky){
+ const {angle,r,ox,oy,yaw}=view;
  const ocean=s.ground===1;
 
  for(let i=1;i<=5;i++){
-   let prev=i===1?backdrop:list[i-1];
+   let prev=i===1?sky:list[i-1];
    pass(blur,list[i],{src:prev},{delta:[.8/prev.w,.8/prev.h]});
  }
  const lens=.97*Math.min(1.3,Math.max(.44,w/h/1.55)),pan=Math.sin(yaw)*.21+Math.sin(s.time*.046)*.034;
  const coastVars={surveySteps:[32],terrainSteps:[10,7,5,11],setting:[s.ground],eye:[s.time,pan,s.horizon,lens],dim:[w,h,-jx,-jy],lamp:[(ox-w*.5+r*1.03*Math.cos(angle))/(h*lens)+pan,(oy/h-s.horizon+1.03*r/h*Math.sin(angle))/lens,r/h,s.ship]};
- const scenery={env:backdrop,envLight:list[5],gas:atlas,flow,terrain:strata,relief:coastRelief,plates,weatherMap};
+ const scenery={env:sky,envLight:list[5],gas:atlas,flow,terrain:strata,relief:coastRelief,plates,weatherMap};
  if(s.ground===3){
-   noxView(w,h,jx,jy,view);
+   noxView(w,h,jx,jy,view,sky);
  }else if(ocean)pass(coast,landscape,scenery,coastVars);
  if(samples>1&&keep>0){gl.enable(gl.BLEND);gl.blendColor(0,0,0,Math.min(keep,1.-1./samples));gl.blendFunc(gl.ONE_MINUS_CONSTANT_ALPHA,gl.CONSTANT_ALPHA)}
  if(s.ground===3)pass(ice,full,{mirror:landscape,gas:atlas,flow},iceVars);
  else if(ocean)pass(marine,full,{mirror:landscape,gas:atlas,terrain:strata},coastVars);
  else pass(coast,full,scenery,coastVars);
- }
- gl.disable(gl.BLEND);
- }
- const inputs={src:full};
- for(let i=1;i<9;i++){let prev=list[i-1];pass(blur,list[i],{src:prev},{delta:[.87/prev.w,.87/prev.h]});inputs['b'+(i-1)]=list[i]}
+}
+// Bloom and film.
+function finish(src){
+ const inputs={src};
+ for(let i=1;i<9;i++){let prev=i===1?src:list[i-1];pass(blur,list[i],{src:prev},{delta:[.87/prev.w,.87/prev.h]});inputs['b'+(i-1)]=list[i]}
  pass(final,null,inputs,{sensor:[s.sensor],params:[s.glow,s.light,s.tone,s.fade]});
 }
-//RUN
+// ---- PHONE. A phone's graphics chip has a fraction of the speed and far less memory traffic to spend.
+// 1. The gas is computed in slices into a second set of maps while the picture shows the first.
+// 2. The rays are traced at a low resolution that follows the frame rate, each frame a little
+//    offset, and put together to a sharp picture over a few frames. Land, sea, ice and film
+//    are cheap and stay at the full resolution of the canvas.
+const PHONE=lite&&(()=>{
+ const LEAST=110000,MOST=520000; // traced pixels
+ // A tap on the frame rate shows how wide the traced picture is right now.
+ let stats=/[?&]stats/.test(location.search);$('fps').style.pointerEvents='auto';$('fps').onclick=()=>{stats=!stats};
+ let window_=[],good=0,late=0,ceiling=MOST,ceilingAt=0;
+ const it={output:1250000,rays:240000,
+  // Once per frame, with the time since the last one in milliseconds.
+  pace(ms,cap){
+   if(ms>1000)return;
+   window_.push(ms);
+   if(window_.length<6||window_.reduce((a,b)=>a+b,0)<400)return;
+   const mid=window_.sort((a,b)=>a-b)[window_.length>>1],goal=1000/Math.min(60,cap||60);window_=[];it.ms=mid;
+   if(+$('quality').value)return;
+   const now=performance.now();if(now-ceilingAt>60000)ceiling=MOST;
+   if(mid>goal*1.22){
+    ceiling=Math.max(LEAST,it.rays*.86);ceilingAt=now;good=0;
+    // Nothing left to save on the rays: then the whole picture gets smaller, once or twice, and stays so.
+    if(it.rays<=LEAST){if(++late>=4&&it.output>600000){late=0;it.output=Math.max(600000,it.output*.7);fit()}}
+    else it.rays=Math.max(LEAST,it.rays*(mid>goal*2.6?clamp(goal/mid,.45,.8):.84));
+   }else if(late=0,++good>=5){good=0;it.rays=Math.min(ceiling,it.rays*1.12)}
+  },
+  report:()=>stats&&it.w?' · '+it.w+'px':''
+ };
+ return it;
+})();
+let liteMaps=null,gasWork=null,gasSpan=.15;
+// The second set of gas maps. Their objects keep their names and trade textures when a set is ready.
+function gasSpare(){
+ const like=(t,mips)=>{const n=surface(t.w,t.h,gl.RGBA16F,null,true,mips);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);if(mips)gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);return n};
+ const G={fronts:like(fronts,true),chart:like(chart,true),lighting:like(lighting),deformation:like(deformation),illuminated:surface(GW,GR*GZ,gl.RGBA16F,null,true)};
+ gl.bindFramebuffer(gl.FRAMEBUFFER,G.deformation.f);
+ gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,G.fronts.tex,0);
+ gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
+ return G;
+}
+function gasPlan(t,phys){
+ const G=gasSpare.maps??=gasSpare(),steps=[],gain=s.fibre,depth=s.depth>0;
+ const band=(target,parts,draw)=>{for(let i=0;i<parts;i++)steps.push(()=>{const n=Math.ceil(target.h/parts/2)*2;gl.enable(gl.SCISSOR_TEST);gl.scissor(0,i*n,target.w,n);draw();gl.disable(gl.SCISSOR_TEST)})};
+ steps.push(()=>{
+  pass(pressurePass,G.deformation,{rng:noise},{clock:[t]});
+  gl.bindTexture(gl.TEXTURE_2D,G.fronts.tex);gl.generateMipmap(gl.TEXTURE_2D);
+  pass(seedPass,phases,{rng:noise},{clock:[t]});
+ });
+ band(G.chart,6,()=>pass(weave,G.chart,{strands,macroFlow:G.deformation,gas:atlas,turb:plasma,braids:threadsMap,rng:phases},{clock:[t],strandGain:[gain]}));
+ steps.push(()=>{gl.bindTexture(gl.TEXTURE_2D,G.chart.tex);gl.generateMipmap(gl.TEXTURE_2D)});
+ band(G.lighting,2,()=>pass(diffuse,G.lighting,{field:G.chart}));
+ if(depth){
+  band(vapor,5,()=>pass(densityPass,vapor,{cells,volume:G.chart,fronts:G.fronts},{phase:[t,phys.hole[0],phys.hole[1]]}));
+  band(G.illuminated,3,()=>pass(lightPass,G.illuminated,{vapor},{steps:[8]}));
+ }
+ return {t,steps,at:0,from:s.time,done(){
+  const trade=(a,b)=>{[a.tex,b.tex]=[b.tex,a.tex];[a.f,b.f]=[b.f,a.f]};
+  trade(chart,G.chart);trade(fronts,G.fronts);trade(deformation,G.deformation);trade(lighting,G.lighting);
+  chartTime=t;chartGain=gain;
+  if(depth){trade(illuminated,G.illuminated);gasGridTime=t;gasGridGain=gain;gasGridSpin=phys.hole[0]}
+ }};
+}
+// Returns how old the maps are against the clock, in simulated seconds. May be negative.
+function gasAhead(phys,active){
+ const t=s.time,off=Math.abs(t-chartTime);
+ if(!active||!(off<2.5)||s.depth>0&&gasGridTime!==chartTime){
+  gasWork=null;updateGas(t);buildGasGrid(t,phys);return 0;
+ }
+ // Aim at the middle of the time in which the new maps will be shown.
+ for(let n=off>1.6?4:off>.9?2:1;n--;){
+  gasWork??=gasPlan(t+1.5*gasSpan,phys);
+  gl.disable(gl.BLEND);gasWork.steps[gasWork.at++]();
+  if(gasWork.at===gasWork.steps.length){gasSpan=clamp(t-gasWork.from,.02,.8);gasWork.done();gasWork=null}
+ }
+ return t-chartTime;
+}
+function liteTargets(){
+ const {w:W,h:H}=full,q=+$('quality').value,area=q?W*H*.24:Math.min(PHONE.rays,W*H);
+ const w=Math.max(16,Math.round(Math.sqrt(area*W/H)/8)*8),h=Math.max(16,Math.round(w*H/W/2)*2);
+ let L=liteMaps;
+ if(L&&(L.W!==W||L.H!==H)){for(const p of L.past){gl.deleteTexture(p.tex);gl.deleteFramebuffer(p.f)}L.W=0}
+ if(L&&L.w===w&&L.h===h&&L.W)return L;
+ L??=liteMaps={list:[]};
+ if(!L.W){L.W=W;L.H=H;L.past=[surface(W,H),surface(W,H)];L.fresh=true}
+ if(L.w!==w||L.h!==h){
+  for(const l of L.list){gl.deleteTexture(l.tex);gl.deleteFramebuffer(l.f)}
+  L.list=[];L.w=PHONE.w=w;L.h=PHONE.h=h;L.paths=null;L.pose=null;previousExposure=null;
+  for(const k of ['air','trace','smear'])L.list.push(L[k]=surface(w,h));
+ }
+ return L;
+}
+// Joins this frame's few samples with the pictures before it. The old picture is moved with the
+// camera and may not differ more from the new one than the new one's neighbours do.
+const joinSource=`
+uniform sampler2D now,past;
+uniform vec4 low;          // traced size, offset of this frame's samples
+uniform vec4 pose,prior;   // centre, radius, roll
+uniform vec4 mode;         // share of the new picture, 1 to forget the old, 1 if the camera moved, share between the samples
+mat2 rot(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
+const vec3 luma=vec3(.27,.62,.11);
+vec3 fold(vec3 c){return c/(1.+dot(c,luma));}
+vec3 unfold(vec3 c){return c/max(.002,1.-dot(c,luma));}
+void main(){
+ vec2 P=uv*low.xy,S=P+low.zw,base=floor(S);
+ float sharp=float(textureSize(past,0).x)/low.x;sharp=1.05*sharp*sharp;
+ vec3 sum=vec3(0.),mean=vec3(0.),sq=vec3(0.);float weight=0.,near=0.;
+ ivec2 top=ivec2(low.xy)-1;
+ for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+  vec2 at=base+vec2(i,j);
+  vec3 c=fold(max(vec3(0.),texelFetch(now,clamp(ivec2(at),ivec2(0),top),0).rgb));
+  vec2 d=at+.5-S;float r=dot(d,d),w=exp(-mix(2.4,1.7,step(.5,mode.w))*r);
+  sum+=c*w;weight+=w;near=max(near,exp(-sharp*r));
+  mean+=c;sq+=c*c;
+ }
+ vec3 fresh=sum/weight;
+ mean/=9.;vec3 dev=sqrt(max(vec3(0.),sq/9.-mean*mean));
+ vec2 from=uv;
+ if(mode.z>0.)from=(prior.xy+rot(prior.w)*(rot(-pose.w)*(P-pose.xy)/pose.z)*prior.z)/low.xy;
+ if(mode.y>0.||from.x<0.||from.y<0.||from.x>1.||from.y>1.){frag=vec4(unfold(fresh),1.);return;}
+ vec3 old=fold(textureLod(past,from,0.).rgb);
+ vec3 reach=1.25*dev+.002;
+ vec3 bound=clamp(old,min(mean-reach,fresh),max(mean+reach,fresh));
+ float share=mode.x*mix(mode.w,1.,near);
+ frag=vec4(unfold(mix(bound,fresh,share)),1.);
+}`;
+let joinPass;
+const wipe=t=>{gl.bindFramebuffer(gl.FRAMEBUFFER,t.f);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT)};
+const radical=(i,b)=>{let f=1,r=0;for(;i>0;i=Math.floor(i/b)){f/=b;r+=f*(i%b)}return r};
+function drawLite(keep,active){
+ const {w:W,h:H}=full,L=liteTargets(),{w,h}=L,moving=keep<=0;
+ const kerr=s.kerr&&s.chi!==0;
+ const scene=kerr?(rotating??=program(sceneKerr())):(classic??=program(sceneClassic()));
+ const air=kerr?(airRotating??=program(airSource(()=>liteScene(sceneKerrBase())))):(airClassic??=program(airSource(sceneClassic)));
+ const params=kerr?criticalCurve(s.chi,s.pitch*rad):null;
+ gl.disable(gl.BLEND);gl.disable(gl.SCISSOR_TEST);
+ const age=gasAhead(params||holePhysics(0),active);
+ const view=frame(w,h),shutter=exposureFor(view,active);
+ if((s.ground===1||s.ground===3)&&!landscape){landscape=surface(W,H);list.push(landscape)}
+ if(!samples)L.fresh=true;
+ const turn=samples%16+1,jx=radical(turn,2)-.5,jy=radical(turn,3)-.5;
+ samples++;
+ const {angle,r,ox,oy,moonCenter,yaw}=view;
+ const hidden=Math.max(0,hiddenSkyRows(h,oy+(s.ground===3?1.036:1.03)*r*Math.sin(angle),shutter)-4);
+ // Clearing first tells the chip that nothing has to be read back into its tiles.
+ const fill=(p,target,inputs,vars)=>{wipe(target);if(hidden){gl.enable(gl.SCISSOR_TEST);gl.scissor(0,hidden,w,h-hidden)}pass(p,target,inputs,vars);if(hidden)gl.disable(gl.SCISSOR_TEST)};
+ const maps={strands,fronts,lut:rays,gas:atlas,whorl:flow,crust:plates,turb:plasma,braids:threadsMap,volume:chart,bounce:lighting,returns:echoes,cells,litGas:illuminated,...(kerr?{criticalMap:rimMap}:{})};
+ const vars={strandGain:[s.fibre],gasAge:[age],...(kerr?{hole:params.hole,constants:params.constants,ordersK:[2]}:{}),moonCenter,starCount:[9],batch:[2,5,3,4],effects:[s.depth,s.deep,.62,(samples*.754877666)%1],cam:[s.pitch*rad,yaw,angle,r],frame:[w,h,ox+jx,oy+jy],spin:[s.time,s.glow,s.light],planet:[s.moon],counts:[4,14,16,4],events:[s.delay,s.activity,s.burst,s.azimuth],bandY:[0]};
+ if(Math.abs(Math.sin(s.pitch*rad))<.53001)fill(air,L.air,maps,vars);
+ if(splitRays&&kerr){
+  pathPass??=program(raySource());materialPass??=program(materialSource());
+  const T=L.paths??=allocatePaths(w,h,true,L.list);
+  fill(pathPass,T,maps,vars);
+  const n=Math.abs(Math.sin(s.pitch*rad))<.00901?3:2;
+  for(let o=0;o<n;o++)fill(materialPass,T.targets[o],{...maps,...T.maps,transport:L.air},{...vars,imageOrder:[o]});
+  fill(scene,L.trace,{...maps,...T.maps,...T.layers,transport:L.air},vars);
+ }else fill(scene,L.trace,{...maps,transport:L.air},vars);
+ let sky=L.trace;
+ if(shutter){fill(shutterPass,L.smear,{src:L.trace,lut:rays,criticalMap:rimMap},shutter);sky=L.smear}
+ const pose=[ox,oy,r,angle],prior=L.pose||pose,shifted=pose.some((x,i)=>Math.abs(x-prior[i])>1e-5);
+ joinPass??=program(joinSource);
+ const [last,next]=L.past;wipe(next);
+ pass(joinPass,next,{now:sky,past:last},{low:[w,h,jx,jy],pose,prior,mode:[moving?.55:active?.17:1/Math.min(16,Math.max(3,settle+2)),+!!L.fresh,+shifted,moving?1:.22]});
+ L.past=[next,last];L.pose=pose;L.fresh=false;
+ if(s.ground){
+  const ox1=samples>1&&!moving?(samples*.754877666%1)-.5:0,oy1=samples>1&&!moving?(samples*.569840291%1)-.5:0;
+  if(moving||samples<2)wipe(full);
+  foreground(W,H,frame(W,H),ox1,oy1,keep,next);
+  gl.disable(gl.BLEND);
+  finish(full);
+ }else finish(next);
+}//RUN
 const icon=path=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+path+'</svg>';
 const icons={
  sound:'<path d="M3 9v6h4l5 4V5L7 9zm13 1 5 5m0-5-5 5"/>',
@@ -6895,7 +7116,8 @@ function fit(){
  if(saving)return;
  const dpr=window.devicePixelRatio||1;
  const rect=canvas.getBoundingClientRect();
- let k=Math.min(dpr*(+$('quality').value||scale),Math.sqrt(8400000/(rect.width*rect.height)),5200/Math.max(rect.width,rect.height));
+ const q=+$('quality').value,most=lite?(q?q<1?800000:q>1?4200000:2600000:PHONE.output):8400000;
+ let k=Math.min(lite?dpr:dpr*(q||scale),Math.sqrt(most/(rect.width*rect.height)),5200/Math.max(rect.width,rect.height));
  let w=Math.max(2,Math.round(k*rect.width)),h=Math.max(2,Math.round(k*rect.height));
  if(canvas.width!==w||canvas.height!==h||!full)resize(w,h);
  dirty=true;slow=fast=0;qualityTimer=performance.now()+1500;
@@ -23957,6 +24179,7 @@ function tick(now){
  if(now+.55<deadline){requestAnimationFrame(tick);return}
  deadline=Math.max(deadline+interval,now+interval*.30);
  }else deadline=now;
+ if(lite&&previous&&playing)PHONE.pace(now-previous,target);
  const dt=previous?clamp((now-previous)*.001,0,.08):0;previous=now;
  let moving=dirty||motion||(auto||tour||passage)&&playing;
  if(passage&&playing&&!motion){
@@ -23995,8 +24218,8 @@ function tick(now){
  if(soundOn)bed.gain.setTargetAtTime(s.ground===1?.64:.09,ac.currentTime,1.25);
  const fps=1000*count/(now-statsAt);count=0;statsAt=now;
  if(playing){
- $('fps').textContent=Math.round(fps)+' FPS';
- if(now>qualityTimer&&!+$('quality').value){
+ $('fps').textContent=Math.round(fps)+' FPS'+(lite?PHONE.report():'');
+ if(!lite&&now>qualityTimer&&!+$('quality').value){
  slow=fps<23?slow+1:0;fast=fps>48?fast+1:0;
  if(slow>=2&&scale>.54){scale=Math.max(.54,scale*.84);fit();draw(0)}
  else if(fast>=4&&scale<1){scale=Math.min(1,scale*1.12);fit();draw(0)}
@@ -24028,6 +24251,7 @@ function prepareScene(source,finish,fail){
 }
 function startSimulation(){
  clearTimeout(hintTimer);hintTimer=setTimeout(dismiss,5000);
+ if(lite)$('cap').value='60'; // a phone that runs faster only gets hot, and then slow
  fit();statsAt=performance.now();tick(statsAt);$('loading').remove();
 }
 // Do not enqueue the optional model in front of the first interactive
