@@ -154,7 +154,19 @@ body:has(.panel:not([hidden])) #fly,.cinema #fly{display:none}
 @media(max-height:820px){#places small{display:none}#places button{padding:5px 12px}#hold label{margin-top:8px}#hold h3{margin-top:12px}#hold .row{line-height:1.9}}
 @media(max-width:760px){#brief{gap:6px;font-size:12px;padding:12px 14px}#hold section{grid-template-columns:1fr}#fly{bottom:calc(var(--edge) + 112px)}}
 @media(max-height:620px){#brief{gap:4px;padding:10px 14px;font-size:12px;top:42%}}
-@media(any-pointer:coarse) and (not (any-pointer:fine)){#fly{display:none}}
+@media(pointer:coarse){#fly kbd,#flight>button kbd{display:none}#fly{padding:0 19px}}
+#thumbs{position:absolute;inset:0;pointer-events:auto;touch-action:none;--c:min(62px,15vw);--b:calc(20px + env(safe-area-inset-bottom));--r:calc(14px + env(safe-area-inset-right));transition:opacity .4s}
+#thumbs button{height:auto;width:auto;padding:0;justify-content:center;border-radius:17px;background:#120e0b8c;border:1px solid #ffeedb3d;color:#fff4e4;font-size:12.5px;font-weight:600;touch-action:none;-webkit-tap-highlight-color:transparent}
+#thumbs button.on{background:#ffc38a59;border-color:#ffc38a}#thumbs svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#deck{position:absolute;right:var(--r);bottom:var(--b);display:grid;grid-template-columns:repeat(3,var(--c));grid-auto-rows:58px;gap:8px}
+#deck .wide{grid-column:span 2;color:var(--gold);border-color:#ffc38a80}
+#tools{position:absolute;right:var(--r);top:calc(58px + env(safe-area-inset-top));display:grid;grid-auto-rows:42px;grid-template-columns:42px;gap:7px}#tools button{border-radius:50%}
+#stick{position:absolute;left:calc(20px + env(safe-area-inset-left));bottom:var(--b);width:124px;height:124px;border-radius:50%;border:1px solid #ffeedb3d;background:#120e0b4d;pointer-events:none}
+#stick i{position:absolute;left:37px;top:37px;width:50px;height:50px;border-radius:50%;background:#ffeedb38;border:1px solid #ffeedb80}#stick.on{border-color:#ffc38a99}#stick.on i{background:#ffc38a80}
+#thumbs.idle #deck,#thumbs.idle #stick{display:none}.bare #thumbs{opacity:.3}
+@media(orientation:landscape){#tools{top:calc(12px + env(safe-area-inset-top))}}
+.thumbs #ready small{pointer-events:auto;padding:12px 18px}.thumbs #brief{max-width:min(300px,calc(100vw - 32px))}.thumbs #hold .row{display:none}#deeds{display:none}.thumbs #deeds{display:grid}
+.thumbs #hold footer{flex-wrap:wrap}
 .edition small{font:600 9px/1 system-ui,sans-serif;letter-spacing:.17em;vertical-align:2px;margin-left:3px}
 @media(max-width:1199px){.edition small{display:none}}
 .lite .glass,.lite .panel,.lite #hint,.lite #toast{backdrop-filter:none}.lite .glass,.lite .panel{background:linear-gradient(115deg,#181716ee,#0e0c0bf2)}
@@ -246,6 +258,9 @@ body:has(.panel:not([hidden])) #fly,.cinema #fly{display:none}
 <div>Take off, climb <span><kbd>Space</kbd></span></div><div>Boost <span><kbd>Shift</kbd><kbd>Left button</kbd></span></div><div>Drift, descend <span><kbd>X</kbd><kbd>Right button</kbd></span></div>
 <div>Roll <span><kbd>Q</kbd><kbd>E</kbd></span></div><div>Cockpit <span><kbd>C</kbd></span></div><div>Fly to a place <span><kbd>Tab</kbd></span></div><div>Courses <span><kbd>G</kbd></span></div></div>
 <div id="ready" role="status"><span id="stageText">Preparing the craft</span><i><b id="stage"></b></i><small>Esc to cancel</small></div>
+<div id="thumbs" hidden><div id="stick"><i></i></div>
+<div id="deck"><button data-key="KeyQ" aria-label="Roll left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13a7 7 0 1 1 3 5.700"/><path d="M2 9.500 5 13l3.600-3"/></svg></button><button data-key="Space">Climb</button><button data-key="KeyE" aria-label="Roll right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 13a7 7 0 1 0-3 5.700"/><path d="M22 9.500 19 13l-3.600-3"/></svg></button><button data-key="KeyX">Down</button><button data-key="ShiftLeft" class="wide">Boost</button></div>
+<div id="tools"><button data-tap="Tab" aria-label="Pause and menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button><button data-tap="KeyC" aria-label="Cockpit or outside view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12Z"/><circle cx="12" cy="12" r="3"/></svg></button><button data-key="KeyB" aria-label="Look back while held"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5"/><path d="M4 11h10a6 6 0 0 1 6 6v1"/></svg></button></div></div>
 <div id="hold" role="dialog" aria-label="Flight paused" hidden><section>
 <header><div><h2>Flight paused</h2><p>Everything waits until you resume.</p></div></header>
 <div><h3>Fly to</h3><div id="places" class="list"></div></div>
@@ -261,13 +276,14 @@ body:has(.panel:not([hidden])) #fly,.cinema #fly{display:none}
 <label>Frame rate <select id="f_fps"><option value="0">Automatic</option><option value="60">About 60 FPS</option><option value="30">About 30 FPS</option><option value="1">Every refresh</option></select></label>
 <p id="v_now"></p>
 <h3>Handling and camera</h3>
-<label for="f_sens">Mouse sensitivity <output id="v_f_sens"></output><input type="range" id="f_sens" min=".3" max="2.5" step=".05"></label>
+<label for="f_sens"><span id="t_sens">Mouse sensitivity</span> <output id="v_f_sens"></output><input type="range" id="f_sens" min=".3" max="2.5" step=".05"></label>
 <label for="f_dist">Camera distance <output id="v_f_dist"></output><input type="range" id="f_dist" min="8" max="30" step=".5"></label>
 <label for="f_height">Camera height <output id="v_f_height"></output><input type="range" id="f_height" min="1.5" max="8" step=".1"></label>
 <label>Unlimited boost <input type="checkbox" id="f_endless"></label>
-<label>Invert mouse pitch <input type="checkbox" id="f_invert"></label>
+<label><span id="t_invert">Invert mouse pitch</span> <input type="checkbox" id="f_invert"></label>
 <label>Camera shake <input type="checkbox" id="f_shake"></label>
-<h3>More keys</h3>
+<h3 id="more">More keys</h3>
+<div id="deeds" class="list"></div>
 <div class="row">Sound <kbd>M</kbd></div><div class="row">Back to the start <kbd>R</kbd></div><div class="row">Engines off and on near the hole, for a free fall <kbd>V</kbd></div><div class="row">Look back while held <kbd>B</kbd></div><div class="row">Hide instruments <kbd>H</kbd></div><div class="row">Save a picture <kbd>P</kbd></div><div class="row">Full screen (Ctrl then also descends, in Chrome and Edge) <kbd>F</kbd></div>
 </div>
 <footer><button id="f_resume">Resume flight</button><button id="respawn">Back to the start</button><button id="leave">Exit to ASTRA</button></footer>
@@ -19391,7 +19407,7 @@ return {hurt,feel,resetHurt,hurtFrame,wreckPose,repair};
 // follow it, and its momentum follows the nose as fast as grip allows.
 const STEP=1/120,START=[0,3.2,-5330],HULL=[[0,-.15,4.9],[-3.2,-.25,-1.2],[3.2,-.25,-1.2],[0,-.35,-3.2],[-1.2,-.3,2.6],[1.2,-.3,2.6]];
 const craft={};
-const input={keys:new Set(),mx:0,my:0,hand:0,left:false,right:false};
+const input={keys:new Set(),mx:0,my:0,hand:0,left:false,right:false,steer:0,push:0}; // steer and push: a thumb on the glass
 const wrapPi=a=>a-2*PI*Math.floor((a+PI)/(2*PI));
 const ease=(rate,dt)=>1-Math.exp(-rate*dt);
 const lost=[];// impacts and other events since the last frame, for effects
@@ -19412,8 +19428,8 @@ function axes(yaw,pitch,roll){
 }
 function controls(){
  const k=input.keys,on=(...c)=>c.some(x=>k.has(x));
- return {go:on('KeyW','ArrowUp')?1:0,stop:on('KeyS','ArrowDown')?1:0,
-  steer:(on('KeyD','ArrowRight')?1:0)-(on('KeyA','ArrowLeft')?1:0),
+ return {go:on('KeyW','ArrowUp')||input.push>0?1:0,stop:on('KeyS','ArrowDown')||input.push<0?1:0,
+  steer:clamp((on('KeyD','ArrowRight')?1:0)-(on('KeyA','ArrowLeft')?1:0)+input.steer,-1,1),
   lift:on('Space'),sink:on('KeyX','ControlLeft','ControlRight')||input.right,boost:on('ShiftLeft','ShiftRight')||input.left,
   roll:(on('KeyE')?1:0)-(on('KeyQ')?1:0)};
 }
@@ -23309,7 +23325,7 @@ function story(){
   if(!fly)return;
   if(A.gas.rho>.02)beat_('gas','The disk',about()==='with you'?'You ride with the gas. That is the gentle way':'Plasma at '+part(W.speed)+' of light\'s speed, '+about(),'disk');
   // One word at a time: what comes off can be seen now, the engines can wait.
-  const read=now()-gov.noteAt;if(!looked&&hurt.lost>3&&read>2600){looked=true;tell('Hold B to look back at what comes off')}
+  const read=now()-gov.noteAt;if(!looked&&hurt.lost>3&&read>2600){looked=true;tell(thumbs.on?'Hold the arrow button to look back':'Hold B to look back at what comes off')}
   else if(!hinted&&r<2.6&&clockNow-titleAt>7&&read>4600){hinted=true;tell('V turns the engines off, for a free fall')}
   if(r<kerr.isco&&G.fall>0&&!S.isco&&!G.past){S.isco=true;tell(ISCO)}
   G.past=G.fails>=4;
@@ -23722,14 +23738,14 @@ function landfall(p){
 }
 const locked=()=>document.pointerLockElement===canvas;
 async function capture(){
- if(locked()||view.leaving||tale.away)return;
+ if(thumbs.on||locked()||view.leaving||tale.away)return;
  try{await canvas.requestPointerLock({unadjustedMovement:true})}catch{try{await canvas.requestPointerLock()}catch{}}
 }
-function releaseKeys(){input.keys.clear();input.left=input.right=false;input.mx=input.my=input.hand=0}
+function releaseKeys(){input.keys.clear();input.left=input.right=false;input.mx=input.my=input.hand=input.steer=input.push=0;thumbs.drop()}
 function pause(on,at){
  if(state!=='fly'||paused===on)return;
  if(on&&view.leaving){exit();return} // nothing to pause on the way out
- paused=on;releaseKeys();show('hold',on);document.body.classList.toggle('held',on);sound.hold(on);
+ paused=on;releaseKeys();show('hold',on);show('thumbs',thumbs.on&&!on);document.body.classList.toggle('held',on);sound.hold(on);
  if(on){if(locked())document.exitPointerLock();drawLists();readings();(at?$('places').querySelector('button'):$('f_resume')).focus({preventScroll:true})}else{last=frames=0;since=now();document.activeElement?.blur();capture()}
 }
 const distance=m=>m<950?Math.round(m/10)*10+' m':m<9950?(m/1000).toFixed(1)+' km':Math.round(m/1000).toLocaleString('en-US')+' km';
@@ -23794,7 +23810,7 @@ let soon=0;
 async function enter(){
  if(state!=='off'||saving||gl.isContextLost()||$('loading'))return;
  clearInterval(soon);if(!s.kerr&&waitingForClassic){soon=setInterval(()=>{if(s.kerr||!waitingForClassic)enter()},100);return}
- state='load';capture();sound.start();trip.done=null;
+ state='load';thumbs.start();capture();sound.start();trip.done=null;
  const start=begun=places.find(p=>p.view===active)||places[0];
  // Whoever leaves while it loads and comes back at once starts a second entry. Only the last one counts.
  const mine=++entries,over=()=>state!=='load'||mine!==entries;
@@ -23802,7 +23818,7 @@ async function enter(){
  stopTour();panel();dismiss();motion=null;clearTimeout(toastTimer);$('toast').hidden=true;
  draw(.95,false,false);show('flight',true);veil();
  document.body.classList.add('flying');$('ui').inert=true;show('ready',!F.wrote||sky.deep!==s.deep);show('brief',false);show('hold',false);
- const began=now(),report=(t,what)=>{$('stage').style.transform='scaleX('+t+')';if(what)$('stageText').textContent=what;$('ready').lastElementChild.textContent=(now()-began>5000?'The first start takes the longest. ':'')+'Esc to cancel'};
+ const began=now(),report=(t,what)=>{$('stage').style.transform='scaleX('+t+')';if(what)$('stageText').textContent=what;$('ready').lastElementChild.textContent=(now()-began>5000?'The first start takes the longest. ':'')+(thumbs.on?'Tap here to cancel':'Esc to cancel')};
  try{
   await nextFrame();
   await loadFlight(report);if(over())return;
@@ -23833,7 +23849,7 @@ async function enter(){
   if(over())return;
   F.wrote=true;
  }
- state='fly';holdKeys();paused=false;last=0;brief=now();show('ready',false);show('brief',true);$('brief').classList.remove('gone');
+ state='fly';holdKeys();paused=false;last=0;brief=now();show('ready',false);show('brief',true);show('thumbs',thumbs.on);$('brief').classList.remove('gone');
  announce(start.name,'Free flight');ping('enter',{cold:craft.power<.5});unveil();
  if(!document.hasFocus())pause(true);else if(!locked())capture();
 }
@@ -23857,7 +23873,7 @@ function exit(){
  state='off';holdKeys();paused=false;trip.on=false;releaseKeys();if(locked())document.exitPointerLock();
  sound.stop();freeTargets();freeSky();freeVapour();closeFree();F.before=null;
  document.body.classList.remove('flying','held');$('ui').inert=!visible;
- for(const id of ['ready','brief','hold'])show(id,false);glass?.clearRect(0,0,hud.width,hud.height);
+ for(const id of ['ready','brief','hold','thumbs'])show(id,false);thumbs.end();glass?.clearRect(0,0,hud.width,hud.height);
  // Hand the simulation back as it was. Its clock kept running, and it looks at
  // the place the craft was left at.
  const {time,burst}=s;if(kept){$('quality').value=kept.quality;Object.assign(s,kept.s,{time:kept.playing?time:kept.s.time,burst});scale=kept.scale;if(flew&&here!==kept.active)preset(here,true);kept=null}
@@ -23867,6 +23883,10 @@ function exit(){
 }
 function drawPlay(){$('play').innerHTML=icon(playing?icons.play:icons.resume)}
 // Keys belong to the craft while flying. They never reach the simulation.
+const deeds={KeyC:()=>{view.seated=!view.seated;ping('seat')},Tab:()=>pause(true,true),
+    KeyR:again,KeyV:engineSwitch,
+    KeyG:()=>setCourse((course+2)%(courses.length+1)-1),KeyM:()=>{const on=sound.toggle();$('f_sound').checked=on;tell(on?'Sound on':'Sound off')},
+    KeyF:fullscreen,KeyP:()=>{F.snap=true},KeyH:()=>{F.bare=!F.bare;$('flight').classList.toggle('bare',!!F.bare)}};
 addEventListener('keydown',e=>{
  if(state==='off'){
   if(e.key==='Enter'&&!e.repeat&&flyFrom.has(active)&&!saving&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.target.matches?.('button,select,input')){e.preventDefault();enter()}
@@ -23885,10 +23905,7 @@ addEventListener('keydown',e=>{
  if(!e.repeat){
   input.keys.add(e.code);
   if(e.code==='KeyW'&&now()-brief>1200)$('brief').classList.add('gone');
-  ({KeyC:()=>{view.seated=!view.seated;ping('seat')},Tab:()=>pause(true,true),
-    KeyR:again,KeyV:engineSwitch,
-    KeyG:()=>setCourse((course+2)%(courses.length+1)-1),KeyM:()=>{const on=sound.toggle();$('f_sound').checked=on;tell(on?'Sound on':'Sound off')},
-    KeyF:fullscreen,KeyP:()=>{F.snap=true},KeyH:()=>{F.bare=!F.bare;$('flight').classList.toggle('bare',!!F.bare)}})[e.code]?.();
+  deeds[e.code]?.();
  }
 },true);
 addEventListener('keyup',e=>{if(state==='off')return;e.stopImmediatePropagation();input.keys.delete(e.code)},true);
@@ -23913,12 +23930,77 @@ document.addEventListener('pointerlockchange',()=>{
  if(wasLocked&&!locked()){if(state==='fly')tale.away||pause(true);else if(state==='load'&&document.hasFocus())exit()}
  wasLocked=locked();
 });
-document.addEventListener('mousemove',e=>{
- if(state!=='fly'||paused||tale.away||tale.stage==='hulk'||view.hold>.75&&!view.holdTo||!(locked()||document.hasFocus()))return;
- const k=.00135*prefs.sens*mix(1,.62,view.seat)*Math.min(1,view.wide/75);
+function aim(dx,dy,gain=1){
+ if(state!=='fly'||paused||tale.away||tale.stage==='hulk'||view.hold>.75&&!view.holdTo)return;
+ const k=.00135*gain*prefs.sens*mix(1,.62,view.seat)*Math.min(1,view.wide/75);
  const cap=v=>clamp(v,-240,240);
- input.hand+=Math.abs(e.movementX)+Math.abs(e.movementY);input.mx+=cap(e.movementX)*k;input.my-=cap(e.movementY)*k*(prefs.invert?-1:1);
-});
+ input.hand+=Math.abs(dx)+Math.abs(dy);input.mx+=cap(dx)*k;input.my-=cap(dy)*k*(prefs.invert?-1:1);
+}
+document.addEventListener('mousemove',e=>{if(locked()||document.hasFocus())aim(e.movementX,e.movementY)});
+// Two thumbs instead of keys and mouse. The left one has a stick that stands wherever it
+// comes down: up to go, down to brake, sideways to steer. The right one drags the nose, also
+// from a button it is holding. The buttons are the keys of the same name, so whatever the
+// rest of the flight asks of a key holds for them too.
+const thumbs=(()=>{
+ const box=$('thumbs'),stick=$('stick'),knob=stick.firstElementChild,down=new Map(),REACH_=46;let wide=false,safe=[0,0,0,0],seen='';
+ const T={on:false,start,end,drop,room,sync};
+ // How much of each edge the instruments leave free: under them when upright, beside them when lying.
+ function room(w,h){
+  if(!T.on||tale.stage!=='fly')return {edge:16,foot:0,side:0};
+  if(seen!==w+'x'+h){seen=w+'x'+h;const c=getComputedStyle(probe);safe=['Top','Right','Bottom','Left'].map(k=>parseFloat(c['padding'+k])||0)}
+  const deck=3*Math.min(62,.15*innerWidth)+16;
+  return w<h?{edge:Math.max(16,safe[0]+6),foot:158+safe[2],side:0}:{edge:Math.max(16,safe[3]+6),foot:0,side:deck+12+safe[1]};
+ }
+ const probe=document.createElement('i');probe.style.cssText='position:absolute;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';$('flight').prepend(probe);
+ function start(){
+  T.on=matchMedia('(pointer: coarse)').matches;document.documentElement.classList.toggle('thumbs',T.on);if(!T.on)return;
+  $('brief').innerHTML='<div>Left thumb: up to go, down to brake, sideways to steer</div><div>Right thumb: drag to aim the nose</div><div>Climb takes off. Down descends, or drifts in a fast turn</div><div>Top right: menu with places and courses, cockpit, look back</div>';
+  $('more').textContent='More';$('t_sens').textContent='Aim sensitivity';$('t_invert').textContent='Invert aim';
+  // The swipe that means "back" starts at the edge where the left thumb lies. Full screen takes the first one.
+  if(!document.fullscreenElement)document.documentElement.requestFullscreen?.({navigationUI:'hide'}).then(()=>{wide=true;if(state==='off')end()},()=>{});
+ }
+ function end(){drop();if(wide){wide=false;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}}
+ function drop(){down.clear();stick.classList.remove('on');stick.style.cssText=knob.style.cssText='';for(const b of box.querySelectorAll('.on'))b.classList.remove('on')}
+ function sync(){const idle=tale.stage!=='fly'||abyss.gone||view.leaving;if(box.classList.contains('idle')!==!!idle){releaseKeys();box.classList.toggle('idle',!!idle)}}
+ function lean(p,x,y){
+  let dx=(x-p.x)/REACH_,dy=(y-p.y)/REACH_;const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l}
+  const soft=v=>Math.sign(v)*Math.max(0,(Math.abs(v)-.16)/.84)**1.35;
+  input.steer=soft(dx);input.push=dy<-.28?1:dy>.42?-1:0;
+  knob.style.transform='translate('+dx*REACH_+'px,'+dy*REACH_+'px)';
+  if(input.push>0&&now()-brief>1200)$('brief').classList.add('gone');
+ }
+ box.addEventListener('pointerdown',e=>{
+  e.preventDefault();if(state!=='fly'||paused||view.leaving)return;
+  const b=e.target.closest('button'),p={x:e.clientX,y:e.clientY};
+  if(b?.dataset.tap){if(!taleKey(b.dataset.tap,false))deeds[b.dataset.tap]?.();return}
+  if(tale.stage!=='fly')return;
+  try{box.setPointerCapture(e.pointerId)}catch{}
+  if(b){p.b=b;p.key=b.dataset.key;input.keys.add(p.key);b.classList.add('on')}
+  else if(p.x<innerWidth/2&&![...down.values()].some(q=>q.stick)){
+   p.stick=true;p.x=Math.max(p.x,62);p.y=Math.min(p.y,innerHeight-62);
+   stick.classList.add('on');Object.assign(stick.style,{left:p.x-62+'px',top:p.y-62+'px',bottom:'auto'});lean(p,e.clientX,e.clientY);
+  }
+  down.set(e.pointerId,p);
+ });
+ box.addEventListener('pointermove',e=>{
+  const p=down.get(e.pointerId);if(!p)return;e.preventDefault();
+  if(p.stick)lean(p,e.clientX,e.clientY);else{aim(e.clientX-p.x,e.clientY-p.y,2.6);p.x=e.clientX;p.y=e.clientY}
+ });
+ const up=e=>{
+  const p=down.get(e.pointerId);if(!p)return;down.delete(e.pointerId);
+  if(p.stick){input.steer=input.push=0;stick.classList.remove('on');stick.style.cssText=knob.style.cssText=''}
+  else if(p.b&&![...down.values()].some(q=>q.key===p.key)){input.keys.delete(p.key);p.b.classList.remove('on')}
+ };
+ for(const n of ['pointerup','pointercancel','lostpointercapture'])box.addEventListener(n,up);
+ // No mouse events, long press or selection made out of a touch.
+ box.addEventListener('touchstart',e=>{if(e.cancelable)e.preventDefault()},{passive:false});
+ $('ready').lastElementChild.addEventListener('click',()=>{if(T.on&&state==='load')exit()});
+ for(const [name,note,code] of [['Engines off or on','For a free fall near the hole','KeyV'],['Hide or show instruments','The controls stay, but faint','KeyH'],['Save a picture','Goes to your downloads','KeyP'],['Full screen','On or off','KeyF']]){
+  const b=document.createElement('button'),n=document.createElement('span'),d=document.createElement('small');n.textContent=name;d.textContent=note;b.append(n,d);
+  b.onclick=()=>{pause(false);if(!taleKey(code,false))deeds[code]()};$('deeds').append(b);
+ }
+ return T;
+})();
 document.addEventListener('mousedown',e=>{
  if(state!=='fly'||paused||tale.away)return;
  if(!locked()&&!e.target.closest?.('button'))capture();
@@ -23994,7 +24076,8 @@ function soften(){
  for(const f of onGlass){f(g);g.globalCompositeOperation='source-over'}onGlass.length=0;
 }
 function drawHud(faint=0){
- sizeHud();const g=ink,w=hudW,h=hudH,c=craft,edge=clamp(w*.0235,16,44),small=w<900?.82:1,t=clockNow,cx=w/2,low=h-edge,R=w-edge,alpha=a=>{g.globalAlpha=a*dim};
+ sizeHud();const g=ink,w=hudW,h=hudH,c=craft,free_=thumbs.room(w,h),edge=clamp(w*.0235,free_.edge,44),small=w<900?.82:1,t=clockNow,cx=w/2,low=h-edge-free_.foot,R=w-edge-free_.side,alpha=a=>{g.globalAlpha=a*dim};
+ if(thumbs.on&&state==='fly')thumbs.sync();
  g.clearRect(0,0,w,h);if(F.bare){if(tale.away){dim=1;drawGauges(g,{w,h,edge,small,low,R,cx,alpha})}soften();return}
  g.shadowColor='rgba(0,0,0,.75)';g.lineWidth=1;dim=faint||1-smooth(.2,.6,view.hold);
  const alt=c.p[1],race=courses[course],next=race?.gates[gateAt],out=smooth(6e4,4e5,alt);
@@ -24103,7 +24186,7 @@ function drawHud(faint=0){
  }
  dim=faint||1;alpha(gauges.rest);
  text(Math.round(rate)+' FPS'+(gov.scale<1?'  ·  '+Math.round(gov.scale*100)+'%':''),R,edge+12,11,tone.soft,'right',0,400,mono);
- {const age=(now()-gov.noteAt)/1000;if(age<4.5){alpha(gauges.rest*(1-smooth(3.6,4.5,age)));text(gov.note,R,edge+30,12,tone.pale,'right',.2);alpha(1)}else if(sound.blocked)text('Press any key for sound',R,edge+30,12,tone.gold,'right',.2)}
+ {const age=(now()-gov.noteAt)/1000,noteX=free_.foot?R-52:R,noteY=edge+(free_.foot?56:30);if(age<4.5){alpha(gauges.rest*(1-smooth(3.6,4.5,age)));text(gov.note,noteX,noteY,12,tone.pale,'right',.2);alpha(1)}else if(sound.blocked)text(thumbs.on?'Tap for sound':'Press any key for sound',noteX,noteY,12,tone.gold,'right',.2)}
  // Warnings
  if(c.ahead<2.2&&c.speed>30){peril.last=now();peril.since??=now()}else if(now()-peril.last>500)peril.since=null;
  const warn=trip.on?'':peril.since!==null&&peril.last-peril.since>250?'Pull up':c.edge<0?'End of range. Turn back toward the hole':c.hot&&gauges.k<=.5?'Engines cooling':'';
